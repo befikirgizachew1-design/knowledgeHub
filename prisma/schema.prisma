@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ================================
+// ENUMS
+// ================================
+
+enum UserRole {
+  USER
+  ADMIN
+  MODERATOR
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum VoteType {
+  UPVOTE
+  DOWNVOTE
+}
+
+// ================================
+// USER MODEL
+// ================================
+
+model User {
+  id           String     @id @default(uuid())
+  name         String
+  email        String     @unique
+  password     String
+  bio          String?
+  profileImage String?
+  role         UserRole   @default(USER)
+  status       UserStatus @default(ACTIVE)
+  reputation   Int        @default(0)
+  isVerified   Boolean    @default(false)
+
+  questions     Question[]     @relation("QuestionAuthor")
+  answers       Answer[]       @relation("AnswerAuthor")
+  comments      Comment[]      @relation("CommentAuthor")
+  votes         Vote[]         @relation("VoteAuthor")
+  refreshTokens RefreshToken[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ================================
+// QUESTION MODEL
+// ================================
+
+model Question {
+  id          String @id @default(uuid())
+  title       String
+  description String
+  viewCount   Int    @default(0)
+
+  authorId String
+  author   User   @relation("QuestionAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  answers Answer[]
+
+  comments Comment[] @relation("QuestionComments")
+  votes    Vote[]    @relation("QuestionVotes")
+
+  tags QuestionTag[]
+
+  acceptedAnswerId String? @unique
+  acceptedAnswer   Answer? @relation("AcceptedAnswer", fields: [acceptedAnswerId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId])
+  @@index([createdAt])
+}
+
+// ================================
+// ANSWER MODEL
+// ================================
+
+model Answer {
+  id      String @id @default(uuid())
+  content String
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation("AnswerAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  comments Comment[] @relation("AnswerComments")
+  votes    Vote[]    @relation("AnswerVotes")
+
+  acceptedForQuestion Question? @relation("AcceptedAnswer")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([questionId])
+  @@index([authorId])
+}
+
+// ================================
+// COMMENT MODEL
+// ================================
+
+model Comment {
+  id      String @id @default(uuid())
+  content String
+
+  authorId String
+  author   User   @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  questionId String?
+  question   Question? @relation("QuestionComments", fields: [questionId], references: [id], onDelete: Cascade)
+
+  answerId String?
+  answer   Answer? @relation("AnswerComments", fields: [answerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId])
+  @@index([questionId])
+  @@index([answerId])
+}
+
+// ================================
+// VOTE MODEL
+// ================================
+
+model Vote {
+  id   String   @id @default(uuid())
+  type VoteType
+
+  userId String
+  user   User   @relation("VoteAuthor", fields: [userId], references: [id], onDelete: Cascade)
+
+  questionId String?
+  question   Question? @relation("QuestionVotes", fields: [questionId], references: [id], onDelete: Cascade)
+
+  answerId String?
+  answer   Answer? @relation("AnswerVotes", fields: [answerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, questionId])
+  @@unique([userId, answerId])
+  @@index([questionId])
+  @@index([answerId])
+}
+
+// ================================
+// TAG MODEL
+// ================================
+
+model Tag {
+  id   String @id @default(uuid())
+  name String @unique
+  slug String @unique
+
+  questions QuestionTag[]
+
+  createdAt DateTime @default(now())
+}
+
+// ================================
+// QUESTION TAG MODEL
+// ================================
+
+model QuestionTag {
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  tagId String
+  tag   Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@id([questionId, tagId])
+  @@index([tagId])
+}
+
+// ================================
+// REFRESH TOKEN MODEL
+// ================================
+
+model RefreshToken {
+  id        String @id @default(uuid())
+  tokenHash String @unique
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
